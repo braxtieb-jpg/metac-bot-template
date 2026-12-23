@@ -12,12 +12,12 @@ class Fake:
         calls.append(self.name)
         return f"Probability: {self.pct}%"
 
-async def fake_parse(text, *a, **k):
-    return BinaryPrediction(prediction_in_decimal=int(text.split()[1].rstrip('%')) / 100)
+async def fake_parse(*a, **k):
+    raise AssertionError("parser model was called for a cleanly formatted answer")
 
 async def no_research(self, q): return "none"
 
-main.structure_output = fake_parse
+my_bot._model_reader = fake_parse
 main.FallTemplateBot2026.run_research = no_research
 bot = my_bot.build(publish=False, forecasters=[Fake("A", 20), Fake("B", 40)])
 q = BinaryQuestion(question_text="Test?", page_url="https://example.com/q")

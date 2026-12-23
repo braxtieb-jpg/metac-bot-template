@@ -1,13 +1,17 @@
 """Template bot on free models only: two model families, one forecast each, then combined.
 
-Sized for OpenRouter's free limit (50 requests a day): 4 model calls per question.
+Sized for OpenRouter's free limit (50 requests a day): 2 model calls per question when the
+answers end in the asked format, 4 when a model has to read them.
 """
 import argparse, asyncio, itertools, logging
 
 from forecasting_tools import GeneralLlm, MetaculusClient
 
+import main
+
 from bot_helpers import check_environment, silence_noisy_dependencies
 from main import FallTemplateBot2026
+from read_answer import read_answer
 
 MAIN = "openrouter/nvidia/nemotron-3.5-lightning:free"  # speed test: 94s, the old Ultra model took 738s
 SECOND = "openrouter/z-ai/glm-5.3:free"  # often busy; free listing ends 2027-01-07
@@ -38,6 +42,22 @@ HABITS = """Checks before you answer:
 - Say which parts are your own opinion.
 - Never invent a fact to fill a gap; if something is unknown, widen your uncertainty.
 - Argue against your first answer, then revise it."""
+
+
+_model_reader = main.structure_output
+
+
+async def structure_output(text_to_structure, output_type, *args, **kwargs):
+    """Read the answer locally when it is in the exact format; otherwise ask the parser model."""
+    answer = read_answer(text_to_structure, output_type, kwargs.get("additional_instructions") or "")
+    if answer is not None:
+        logging.info("Read the answer locally (no request used).")
+        return answer
+    logging.info("Answer not in the exact format; asking the parser model.")
+    return await _model_reader(text_to_structure, output_type, *args, **kwargs)
+
+
+main.structure_output = structure_output
 
 
 class MixedBot(FallTemplateBot2026):
