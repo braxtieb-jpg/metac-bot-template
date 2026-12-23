@@ -1,4 +1,7 @@
-"""Template bot, with forecasts split across two model families, then combined."""
+"""Template bot on free models only: two model families, one forecast each, then combined.
+
+Sized for OpenRouter's free limit (50 requests a day): 4 model calls per question.
+"""
 import argparse, asyncio, itertools, logging
 
 from forecasting_tools import GeneralLlm, MetaculusClient
@@ -7,18 +10,25 @@ from bot_helpers import check_environment, silence_noisy_dependencies
 from main import FallTemplateBot2026
 
 FORECASTERS = [
-    "openrouter/anthropic/claude-opus-5.5",
-    "openrouter/openai/gpt-6-sol",
+    "openrouter/z-ai/glm-5.3:free",  # free listing ends 2027-01-07
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
 ]
+HELPER = "openrouter/google/gemma-4-31b-it:free"  # turns text into numbers
+
+
+def free_llm(model, temperature):
+    assert model.endswith(":free"), f"not a free model: {model}"
+    return GeneralLlm(model=model, temperature=temperature, timeout=160, allowed_tries=2)
 
 
 class MixedBot(FallTemplateBot2026):
+    _structure_output_validation_samples = 1
+
     def __init__(self, *args, forecasters=None, **kwargs):
         super().__init__(*args, **kwargs)
         self._turn = itertools.cycle(
             forecasters
-            or [GeneralLlm(model=m, temperature=0.3, timeout=160, allowed_tries=2)
-                for m in FORECASTERS]
+            or [free_llm(m, 0.3) for m in FORECASTERS]
         )
 
     def get_llm(self, purpose="default", guarantee_type=None):
@@ -30,13 +40,20 @@ class MixedBot(FallTemplateBot2026):
 def build(publish, forecasters=None):
     return MixedBot(
         research_reports_per_question=1,
-        predictions_per_research_report=6,  # three from each model
+        predictions_per_research_report=2,  # one from each model
         use_research_summary_to_forecast=False,
+        enable_summarize_research=False,  # would cost a request per question
         publish_reports_to_metaculus=publish,
         folder_to_save_reports_to=None,
         skip_previously_forecasted_questions=True,
         extra_metadata_in_explanation=True,
         forecasters=forecasters,
+        llms={
+            "default": free_llm(FORECASTERS[0], 0.3),
+            "parser": free_llm(HELPER, 0),
+            "summarizer": free_llm(HELPER, 0),
+            "researcher": "keenable",  # web search, no key, no cost
+        },
     )
 
 
@@ -47,13 +64,14 @@ if __name__ == "__main__":
     p.add_argument("--mode", choices=["tournament", "test_questions"], default="tournament")
     mode = p.parse_args().mode
     check_environment(strict=True)
-    bot, client = build(publish=True), MetaculusClient()
-    if mode == "test_questions":
+    client = MetaculusClient()
+    if mode == "test_questions":  # practice area, one question, nothing published
+        bot = build(publish=False)
         bot.skip_previously_forecasted_questions = False
-        targets = ["bot-testing-area"]
-    else:
-        targets = [client.CURRENT_AI_COMPETITION_ID, client.CURRENT_MINIBENCH_ID]
-    reports = []
-    for t in targets:
-        reports += asyncio.run(bot.forecast_on_tournament(t, return_exceptions=True))
+        questions = client.get_all_open_questions_from_tournament("bot-testing-area")[:1]
+        reports = asyncio.run(bot.forecast_questions(questions, return_exceptions=True))
+    else:  # MiniBench only: the daily free limit is too small for both
+        bot = build(publish=True)
+        reports = asyncio.run(bot.forecast_on_tournament(
+            client.CURRENT_MINIBENCH_ID, return_exceptions=True))
     bot.log_report_summary(reports)

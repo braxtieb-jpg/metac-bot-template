@@ -23,6 +23,6 @@ q = BinaryQuestion(question_text="Test?", page_url="https://example.com/q")
 report = asyncio.run(bot.forecast_question(q))
 print("calls:", calls)
 print("combined:", report.prediction)
-assert calls.count("A") == 3 and calls.count("B") == 3
+assert calls.count("A") == 1 and calls.count("B") == 1
 assert abs(report.prediction - 0.30) < 1e-9
 print("PASS")
