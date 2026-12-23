@@ -9,7 +9,7 @@ from forecasting_tools import GeneralLlm, MetaculusClient
 from bot_helpers import check_environment, silence_noisy_dependencies
 from main import FallTemplateBot2026
 
-MAIN = "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"  # answered in the first practice run
+MAIN = "openrouter/nvidia/nemotron-3.5-lightning:free"  # speed test: 94s, the old Ultra model took 738s
 SECOND = "openrouter/z-ai/glm-5.3:free"  # often busy; free listing ends 2027-01-07
 
 
