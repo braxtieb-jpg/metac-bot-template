@@ -32,8 +32,19 @@ class WithBackup:
             return await self.backup.invoke(prompt)
 
 
+# House checking habits, handed to the forecaster with its research. No personal data.
+HABITS = """Checks before you answer:
+- Check every number and date against the research.
+- Say which parts are your own opinion.
+- Never invent a fact to fill a gap; if something is unknown, widen your uncertainty.
+- Argue against your first answer, then revise it."""
+
+
 class MixedBot(FallTemplateBot2026):
     _structure_output_validation_samples = 1
+
+    async def run_research(self, question):
+        return await super().run_research(question) + "\n\n" + HABITS
 
     def __init__(self, *args, forecasters=None, **kwargs):
         super().__init__(*args, **kwargs)

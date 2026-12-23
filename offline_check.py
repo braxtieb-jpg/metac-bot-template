@@ -8,6 +8,7 @@ calls = []
 class Fake:
     def __init__(self, name, pct): self.name, self.pct = name, pct
     async def invoke(self, prompt):
+        assert 'Argue against your first answer' in prompt
         calls.append(self.name)
         return f"Probability: {self.pct}%"
 
@@ -17,7 +18,7 @@ async def fake_parse(text, *a, **k):
 async def no_research(self, q): return "none"
 
 main.structure_output = fake_parse
-my_bot.MixedBot.run_research = no_research
+main.FallTemplateBot2026.run_research = no_research
 bot = my_bot.build(publish=False, forecasters=[Fake("A", 20), Fake("B", 40)])
 q = BinaryQuestion(question_text="Test?", page_url="https://example.com/q")
 report = asyncio.run(bot.forecast_question(q))
