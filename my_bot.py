@@ -9,16 +9,27 @@ from forecasting_tools import GeneralLlm, MetaculusClient
 from bot_helpers import check_environment, silence_noisy_dependencies
 from main import FallTemplateBot2026
 
-FORECASTERS = [
-    "openrouter/z-ai/glm-5.3:free",  # free listing ends 2027-01-07
-    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
-]
-HELPER = "openrouter/google/gemma-4-31b-it:free"  # turns text into numbers
+MAIN = "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"  # answered in the first practice run
+SECOND = "openrouter/z-ai/glm-5.3:free"  # often busy; free listing ends 2027-01-07
 
 
-def free_llm(model, temperature):
+def free_llm(model, temperature, tries=3):
     assert model.endswith(":free"), f"not a free model: {model}"
-    return GeneralLlm(model=model, temperature=temperature, timeout=160, allowed_tries=2)
+    return GeneralLlm(model=model, temperature=temperature, timeout=240, allowed_tries=tries)
+
+
+class WithBackup:
+    """Ask the first model once; if it is busy or fails, ask the backup."""
+
+    def __init__(self, first, backup):
+        self.first, self.backup = first, backup
+
+    async def invoke(self, prompt):
+        try:
+            return await self.first.invoke(prompt)
+        except Exception as error:
+            logging.warning("First model failed (%s); using backup.", type(error).__name__)
+            return await self.backup.invoke(prompt)
 
 
 class MixedBot(FallTemplateBot2026):
@@ -28,7 +39,8 @@ class MixedBot(FallTemplateBot2026):
         super().__init__(*args, **kwargs)
         self._turn = itertools.cycle(
             forecasters
-            or [free_llm(m, 0.3) for m in FORECASTERS]
+            or [free_llm(MAIN, 0.3),
+                WithBackup(free_llm(SECOND, 0.3, tries=1), free_llm(MAIN, 0.3))]
         )
 
     def get_llm(self, purpose="default", guarantee_type=None):
@@ -49,9 +61,9 @@ def build(publish, forecasters=None):
         extra_metadata_in_explanation=True,
         forecasters=forecasters,
         llms={
-            "default": free_llm(FORECASTERS[0], 0.3),
-            "parser": free_llm(HELPER, 0),
-            "summarizer": free_llm(HELPER, 0),
+            "default": free_llm(MAIN, 0.3),
+            "parser": free_llm(MAIN, 0),
+            "summarizer": free_llm(MAIN, 0),
             "researcher": "keenable",  # web search, no key, no cost
         },
     )
